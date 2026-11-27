@@ -307,7 +307,7 @@ export default function ChecklistManagementPage() {
               </p>
             </div>
             <div className={styles.versionPreview} aria-label="Anteprima versionamento">
-              <strong>FORM 01-09</strong>
+              <strong>FORM 01-06</strong>
               <strong>Ed. {edition || "—"} Rev. {revision || "—"}</strong>
               <strong>{revisionDate ? formatDateOnly(revisionDate) : "—"}</strong>
             </div>
