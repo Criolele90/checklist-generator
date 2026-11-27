@@ -54,9 +54,28 @@ type MembroTeam = {
   ruolo: string;
 };
 
-const REVISIONE_PREDEFINITA = "08";
-const DATA_REVISIONE_PREDEFINITA = "2022-11-21";
-const EDIZIONE_PREDEFINITA = "01";
+type VersioneChecklist = {
+  edition: string;
+  revision: string;
+  revisionDate: string;
+};
+
+async function leggiVersioneOnline(): Promise<VersioneChecklist> {
+  const response = await fetch("/api/checklist?version=online", { cache: "no-store" });
+  if (!response.ok) throw new Error("Versionamento online non disponibile.");
+
+  const { version } = await response.json();
+  if (
+    typeof version?.edition !== "string" || !version.edition.trim() ||
+    typeof version.revision !== "string" || !version.revision.trim() ||
+    typeof version.revisionDate !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(version.revisionDate)
+  ) {
+    throw new Error("Versionamento online incompleto.");
+  }
+
+  return version;
+}
 
 function formattaDataRevisione(value: string): string {
   const [anno, mese, giorno] = value.split("-");
@@ -118,11 +137,8 @@ export default function Home() {
   const [righe, setRighe] = useState<RigaChecklist[]>(
     righeChecklist as RigaChecklist[]
   );
-  const [edizione, setEdizione] = useState(EDIZIONE_PREDEFINITA);
-  const [revisione, setRevisione] = useState(REVISIONE_PREDEFINITA);
-  const [dataRevisione, setDataRevisione] = useState(
-    DATA_REVISIONE_PREDEFINITA
-  );
+  const [generazioneInCorso, setGenerazioneInCorso] = useState(false);
+  const [erroreWord, setErroreWord] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -135,15 +151,6 @@ export default function Home() {
         const data = await response.json();
         if (active && Array.isArray(data.rows) && data.rows.length > 0) {
           setRighe(data.rows);
-          if (typeof data.metadata?.edition === "string") {
-            setEdizione(data.metadata.edition);
-          }
-          if (typeof data.metadata?.revision === "string") {
-            setRevisione(data.metadata.revision);
-          }
-          if (typeof data.metadata?.revisionDate === "string") {
-            setDataRevisione(data.metadata.revisionDate);
-          }
         }
       } catch {
         // La checklist inclusa nel deploy rimane disponibile come fallback.
@@ -433,6 +440,23 @@ export default function Home() {
   }
 
   async function generaWord() {
+    setGenerazioneInCorso(true);
+    setErroreWord("");
+    try {
+      const versione = await leggiVersioneOnline().catch(() => null);
+      if (!versione) {
+        setErroreWord("Impossibile leggere edizione, revisione e data online. Riprova.");
+        return;
+      }
+      await creaDocumentoWord(versione);
+    } catch {
+      setErroreWord("Impossibile generare il documento Word. Riprova.");
+    } finally {
+      setGenerazioneInCorso(false);
+    }
+  }
+
+  async function creaDocumentoWord({ edition, revision, revisionDate }: VersioneChecklist) {
     const intestazioneTabella = new Table({
       width: {
         size: 100,
@@ -509,7 +533,7 @@ export default function Home() {
                   spacing: { after: 40 },
                   children: [
                     new TextRun({
-                      text: `Ed. ${edizione} Rev. ${revisione}`,
+                      text: `Ed. ${edition} Rev. ${revision}`,
                       bold: true,
                       size: 18,
                     }),
@@ -518,7 +542,7 @@ export default function Home() {
                 new Paragraph({
                   children: [
                     new TextRun({
-                      text: formattaDataRevisione(dataRevisione),
+                      text: formattaDataRevisione(revisionDate),
                       bold: true,
                       size: 18,
                     }),
@@ -1365,10 +1389,16 @@ export default function Home() {
               </span>
             </div>
 
-            <button onClick={generaWord} style={stili.bottone}>
-              Genera Word
+            <button
+              type="button"
+              onClick={generaWord}
+              disabled={generazioneInCorso}
+              style={stili.bottone}
+            >
+              {generazioneInCorso ? "Generazione in corso…" : "Genera Word"}
             </button>
           </div>
+          {erroreWord && <p role="alert" style={{ color: "#9b1c1c" }}>{erroreWord}</p>}
 
           <table style={stili.tabella}>
             <thead>

@@ -7,7 +7,11 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { parseChecklist } from "@/lib/checklist";
-import { getCurrentChecklist, saveChecklist } from "@/lib/checklist-storage";
+import {
+  getCurrentChecklist,
+  getSavedChecklistVersion,
+  saveChecklist,
+} from "@/lib/checklist-storage";
 
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = /\.(xlsx|xlsm)$/i;
@@ -21,6 +25,23 @@ async function isAuthenticated(request: NextRequest): Promise<boolean> {
 export async function GET(request: NextRequest) {
   if (!(await isAuthenticated(request))) {
     return NextResponse.json({ ok: false, error: "Non autorizzato." }, { status: 401 });
+  }
+
+  if (request.nextUrl.searchParams.get("version") === "online") {
+    const headers = { "Cache-Control": "no-store" };
+    try {
+      const version = await getSavedChecklistVersion();
+      if (version) {
+        return NextResponse.json({ ok: true, version }, { headers });
+      }
+    } catch (error) {
+      console.error("Impossibile leggere il versionamento da Redis:", error);
+    }
+
+    return NextResponse.json(
+      { ok: false, error: "Versionamento online non disponibile." },
+      { status: 503, headers }
+    );
   }
 
   const checklist = await getCurrentChecklist();

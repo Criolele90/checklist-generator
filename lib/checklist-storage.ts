@@ -33,9 +33,26 @@ function getRedis(): Redis | null {
   return new Redis({ url, token });
 }
 
-export async function getUploadedChecklist(): Promise<StoredChecklist | null> {
+async function readStoredChecklist(): Promise<StoredChecklist | null> {
   const redis = getRedis();
-  const checklist = redis ? await redis.get<StoredChecklist>(CHECKLIST_KEY) : null;
+  return redis ? await redis.get<StoredChecklist>(CHECKLIST_KEY) : null;
+}
+
+export async function getSavedChecklistVersion() {
+  const { edition, revision, revisionDate } = (await readStoredChecklist()) ?? {};
+  if (
+    typeof edition !== "string" || !edition.trim() ||
+    typeof revision !== "string" || !revision.trim() ||
+    typeof revisionDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(revisionDate)
+  ) {
+    return null;
+  }
+
+  return { edition, revision, revisionDate };
+}
+
+export async function getUploadedChecklist(): Promise<StoredChecklist | null> {
+  const checklist = await readStoredChecklist();
 
   if (!checklist) return null;
 
